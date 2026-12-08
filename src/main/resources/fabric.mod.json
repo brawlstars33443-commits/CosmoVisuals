@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "cosmo",
+  "version": "${version}",
+  "name": "Cosmo Visuals",
+  "description": "Custom PvP & Aesthetic Visuals mod",
+  "authors": [
+    "You"
+  ],
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.cosmo.visuals.CosmoClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
