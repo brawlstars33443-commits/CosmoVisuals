@@ -536,12 +536,13 @@ public class CosmoClient implements ClientModInitializer {
                 context.fill(x + 7 + filled - 2, y + 31, x + 7 + filled, y + 36, hexColor2());
             }
         }
-        }
+        }    
+
+    public static class CustomToggle {
         int x, y, w, h;
         String label;
         BooleanSupplier getter;
         Consumer<Boolean> setter;
-
         public CustomToggle(int x, int y, int w, int h, String label, BooleanSupplier getter, Consumer<Boolean> setter) {
             this.x = x; this.y = y; this.w = w; this.h = h;
             this.label = label; this.getter = getter; this.setter = setter;
@@ -673,4 +674,3 @@ public class CosmoClient implements ClientModInitializer {
             super.render(context, mouseX, mouseY, delta);
         }
     }
-}
