@@ -477,7 +477,6 @@ public class CosmoClient implements ClientModInitializer {
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
     }
-        public static class CustomToggle {
         private void onHudRender(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return;
