@@ -478,6 +478,66 @@ public class CosmoClient implements ClientModInitializer {
         RenderSystem.disableBlend();
     }
         public static class CustomToggle {
+        private void onHudRender(DrawContext context, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return;
+        int screenW = client.getWindow().getScaledWidth();
+        int screenH = client.getWindow().getScaledHeight();
+
+        if (watermarkEnabled) {
+            int fps = client.getCurrentFps();
+            int bx = (int) client.player.getX();
+            int by = (int) client.player.getY();
+            int bz = (int) client.player.getZ();
+            String title = sakuraTheme ? "§d§lSAKURA §7| §f" : "§5§lCOSMO §7| §9";
+            String text = title + fps + " FPS §7| §f" + bx + " " + by + " " + bz;
+            int width = client.textRenderer.getWidth(text) + 16;
+            int x = (screenW - width) / 2;
+            int y = 6;
+
+            context.fill(x, y, x + width, y + 17, hexBg());
+            context.fill(x, y, x + width / 2, y + 2, hexColor1());
+            context.fill(x + width / 2, y, x + width, y + 2, hexColor2());
+            context.drawTextWithShadow(client.textRenderer, Text.literal(text), x + 8, y + 5, 0xFFFFFF);
+        }
+
+        if (targetHudEnabled && lastTarget != null && lastTarget.isAlive()) {
+            int x = screenW / 2 + 16;
+            int y = screenH / 2 + 12;
+            int boxW = 136;
+            int boxH = 42;
+
+            float hp = lastTarget.getHealth();
+            float maxHp = lastTarget.getMaxHealth();
+            float ratio = Math.min(1.0f, Math.max(0.0f, hp / maxHp));
+            double dist = client.player.distanceTo(lastTarget);
+            int armor = lastTarget.getArmor();
+
+            context.fill(x, y, x + boxW, y + boxH, hexBg());
+            context.fill(x, y, x + boxW, y + 2, hexColor2());
+            context.fill(x, y + boxH - 1, x + boxW, y + boxH, hexColor1());
+
+            String name = lastTarget.getName().getString();
+            if (name.length() > 14) name = name.substring(0, 14) + "..";
+            context.drawTextWithShadow(client.textRenderer, Text.literal("§f§l" + name), x + 7, y + 6, 0xFFFFFF);
+
+            String distText = String.format("§7%.1fm", dist);
+            int distW = client.textRenderer.getWidth(distText);
+            context.drawTextWithShadow(client.textRenderer, Text.literal(distText), x + boxW - distW - 7, y + 6, 0xAAAAAA);
+
+            String hpColor = sakuraTheme ? "§d" : "§9";
+            String stats = String.format(hpColor + "❤ %.1f  §f🛡 %d", hp, armor);
+            context.drawTextWithShadow(client.textRenderer, Text.literal(stats), x + 7, y + 18, 0xFFFFFF);
+
+            int barW = boxW - 14;
+            int filled = (int) (barW * ratio);
+            context.fill(x + 7, y + 31, x + 7 + barW, y + 36, 0x44FFFFFF);
+            context.fill(x + 7, y + 31, x + 7 + filled, y + 36, hexColor1());
+            if (filled > 2) {
+                context.fill(x + 7 + filled - 2, y + 31, x + 7 + filled, y + 36, hexColor2());
+            }
+        }
+        }
         int x, y, w, h;
         String label;
         BooleanSupplier getter;
