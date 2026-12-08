@@ -477,6 +477,22 @@ public class CosmoClient implements ClientModInitializer {
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
     }
+        public static class CustomToggle {
+        int x, y, w, h;
+        String label;
+        BooleanSupplier getter;
+        Consumer<Boolean> setter;
+
+        public CustomToggle(int x, int y, int w, int h, String label, BooleanSupplier getter, Consumer<Boolean> setter) {
+            this.x = x; this.y = y; this.w = w; this.h = h;
+            this.label = label; this.getter = getter; this.setter = setter;
+        }
+
+        public boolean isHovered(double mx, double my) {
+            return mx >= x && mx <= x + w && my >= y && my <= y + h;
+        }
+    }
+
     public static class CosmoClickGui extends Screen {
         private int boxX, boxY, boxW, boxH;
         private int themeBtnX, themeBtnY, themeBtnW, themeBtnH;
