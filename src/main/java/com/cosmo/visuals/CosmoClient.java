@@ -20,6 +20,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
@@ -27,20 +28,38 @@ import org.lwjgl.glfw.GLFW;
 
 public class CosmoClient implements ClientModInitializer {
 
+    public static boolean sakuraTheme = false;
+
     public static boolean watermarkEnabled = true;
     public static boolean targetHudEnabled = true;
     public static boolean trailsEnabled = true;
     public static boolean hitParticlesEnabled = true;
-    public static boolean chinaHatEnabled = true;
-    public static boolean saturnRingEnabled = true;
     public static boolean jumpCirclesEnabled = true;
-    public static boolean orbitParticlesEnabled = false;
     public static boolean fullbrightEnabled = false;
+
+    public static boolean chinaHatEnabled = false;
+    public static boolean saturnRingEnabled = true;
+    public static boolean angelHaloEnabled = false;
+    public static boolean cosmoWingsEnabled = true;
+    public static boolean starCrownEnabled = false;
+    public static boolean auraShieldEnabled = false;
 
     private static KeyBinding menuKey;
     private static LivingEntity lastTarget = null;
     private static int targetTimer = 0;
     private static boolean wasOnGround = true;
+
+    public static int c1R() { return sakuraTheme ? 255 : 138; }
+    public static int c1G() { return sakuraTheme ? 105 : 43; }
+    public static int c1B() { return sakuraTheme ? 180 : 226; }
+
+    public static int c2R() { return sakuraTheme ? 255 : 20; }
+    public static int c2G() { return sakuraTheme ? 183 : 110; }
+    public static int c2B() { return sakuraTheme ? 213 : 255; }
+
+    public static int hexColor1() { return sakuraTheme ? 0xFFFF69B4 : 0xFF8A2BE2; }
+    public static int hexColor2() { return sakuraTheme ? 0xFFFFB7D5 : 0xFF146EFF; }
+    public static int hexBg() { return sakuraTheme ? 0xCC240B18 : 0xCC090A1F; }
 
     @Override
     public void onInitializeClient() {
@@ -68,8 +87,8 @@ public class CosmoClient implements ClientModInitializer {
             }
 
             if (trailsEnabled && (client.player.getVelocity().x != 0 || client.player.getVelocity().z != 0)) {
-                client.world.addParticle(ParticleTypes.END_ROD,
-                        client.player.getX(), client.player.getY() + 0.1, client.player.getZ(),
+                client.world.addParticle(sakuraTheme ? ParticleTypes.CHERRY_LEAVES : ParticleTypes.END_ROD,
+                        client.player.getX(), client.player.getY() + 0.15, client.player.getZ(),
                         0, 0.02, 0);
             }
 
@@ -79,23 +98,12 @@ public class CosmoClient implements ClientModInitializer {
                     double angle = (Math.PI * 2 * i) / 24;
                     double vx = Math.cos(angle) * 0.18;
                     double vz = Math.sin(angle) * 0.18;
-                    client.world.addParticle(ParticleTypes.WITCH,
+                    client.world.addParticle(sakuraTheme ? ParticleTypes.CHERRY_LEAVES : ParticleTypes.SOUL_FIRE_FLAME,
                             client.player.getX(), client.player.getY() + 0.05, client.player.getZ(),
-                            vx, 0.01, vz);
+                            vx, 0.02, vz);
                 }
             }
             wasOnGround = onGround;
-
-            if (orbitParticlesEnabled) {
-                double time = (System.currentTimeMillis() % 2000L) / 2000.0 * Math.PI * 2;
-                for (int i = 0; i < 2; i++) {
-                    double angle = time + i * Math.PI;
-                    double ox = client.player.getX() + Math.cos(angle) * 0.75;
-                    double oz = client.player.getZ() + Math.sin(angle) * 0.75;
-                    client.world.addParticle(ParticleTypes.ELECTRIC_SPARK,
-                            ox, client.player.getY() + 1.0, oz, 0, 0, 0);
-                }
-            }
 
             if (client.targetedEntity instanceof LivingEntity living && living.isAlive()) {
                 lastTarget = living;
@@ -106,8 +114,8 @@ public class CosmoClient implements ClientModInitializer {
             }
 
             if (hitParticlesEnabled && client.player.handSwinging && client.targetedEntity instanceof LivingEntity target) {
-                for (int i = 0; i < 4; i++) {
-                    client.world.addParticle(ParticleTypes.HEART,
+                for (int i = 0; i < 5; i++) {
+                    client.world.addParticle(sakuraTheme ? ParticleTypes.CHERRY_LEAVES : ParticleTypes.HEART,
                             target.getX() + (Math.random() - 0.5),
                             target.getY() + target.getHeight() * 0.7,
                             target.getZ() + (Math.random() - 0.5),
@@ -118,10 +126,11 @@ public class CosmoClient implements ClientModInitializer {
 
         WorldRenderEvents.AFTER_ENTITIES.register(this::onWorldRender);
         HudRenderCallback.EVENT.register(this::onHudRender);
-    } private void onWorldRender(WorldRenderContext context) {
+    }
+    private void onWorldRender(WorldRenderContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.options.getPerspective().isFirstPerson()) return;
-        if (!chinaHatEnabled && !saturnRingEnabled) return;
+        if (!chinaHatEnabled && !saturnRingEnabled && !angelHaloEnabled && !cosmoWingsEnabled && !starCrownEnabled && !auraShieldEnabled) return;
 
         MatrixStack matrices = context.matrixStack();
         if (matrices == null) return;
@@ -129,9 +138,15 @@ public class CosmoClient implements ClientModInitializer {
         Vec3d cameraPos = context.camera().getPos();
         float tickDelta = context.tickCounter().getTickDelta(true);
 
-        double px = client.player.prevX + (client.player.getX() - client.player.prevX) * tickDelta - cameraPos.x;
-        double py = client.player.prevY + (client.player.getY() - client.player.prevY) * tickDelta - cameraPos.y;
-        double pz = client.player.prevZ + (client.player.getZ() - client.player.prevZ) * tickDelta - cameraPos.z;
+        double px = MathHelper.lerp(tickDelta, client.player.prevX, client.player.getX()) - cameraPos.x;
+        double py = MathHelper.lerp(tickDelta, client.player.prevY, client.player.getY()) - cameraPos.y;
+        double pz = MathHelper.lerp(tickDelta, client.player.prevZ, client.player.getZ()) - cameraPos.z;
+        float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, client.player.prevBodyYaw, client.player.bodyYaw);
+        double headTop = client.player.getEyeHeight(client.player.getPose()) + 0.28;
+        long now = System.currentTimeMillis();
+
+        int r1 = c1R(), g1 = c1G(), b1 = c1B();
+        int r2 = c2R(), g2 = c2G(), b2 = c2B();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -141,53 +156,116 @@ public class CosmoClient implements ClientModInitializer {
 
         if (chinaHatEnabled) {
             matrices.push();
-            double eyeOffset = client.player.getEyeHeight(client.player.getPose()) + 0.28;
-            matrices.translate(px, py + eyeOffset, pz);
-
-            BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
-            buffer.vertex(matrix, 0.0f, 0.34f, 0.0f).color(187, 68, 255, 210);
-
-            int segments = 32;
-            float radius = 0.56f;
-            for (int i = 0; i <= segments; i++) {
-                double angle = (Math.PI * 2 * i) / segments;
-                float x = (float) (Math.cos(angle) * radius);
-                float z = (float) (Math.sin(angle) * radius);
-                int r = (i % 2 == 0) ? 0 : 187;
-                int g = (i % 2 == 0) ? 229 : 68;
-                buffer.vertex(matrix, x, 0.0f, z).color(r, g, 255, 160);
+            matrices.translate(px, py + headTop, pz);
+            BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
+            Matrix4f m = matrices.peek().getPositionMatrix();
+            buf.vertex(m, 0.0f, 0.34f, 0.0f).color(r1, g1, b1, 215);
+            for (int i = 0; i <= 32; i++) {
+                double a = (Math.PI * 2 * i) / 32;
+                boolean alt = (i % 2 == 0);
+                buf.vertex(m, (float) Math.cos(a) * 0.56f, 0.0f, (float) Math.sin(a) * 0.56f)
+                        .color(alt ? r2 : r1, alt ? g2 : g1, alt ? b2 : b1, 165);
             }
-            BufferRenderer.drawWithGlobalProgram(buffer.end());
+            BufferRenderer.drawWithGlobalProgram(buf.end());
             matrices.pop();
         }
 
         if (saturnRingEnabled) {
             matrices.push();
             matrices.translate(px, py + client.player.getHeight() * 0.55, pz);
-            float spin = (System.currentTimeMillis() % 6000L) / 6000.0f * 360.0f;
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spin));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((now % 6000L) / 6000.0f * 360.0f));
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(22.0f));
-
-            BufferBuilder ringBuf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-            Matrix4f rMatrix = matrices.peek().getPositionMatrix();
-            int segments = 48;
-            for (int i = 0; i <= segments; i++) {
-                double angle = (Math.PI * 2 * i) / segments;
-                float cos = (float) Math.cos(angle);
-                float sin = (float) Math.sin(angle);
-                ringBuf.vertex(rMatrix, cos * 0.72f, 0.0f, sin * 0.72f).color(0, 229, 255, 40);
-                ringBuf.vertex(rMatrix, cos * 0.96f, 0.0f, sin * 0.96f).color(187, 68, 255, 190);
+            BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
+            Matrix4f m = matrices.peek().getPositionMatrix();
+            for (int i = 0; i <= 48; i++) {
+                double a = (Math.PI * 2 * i) / 48;
+                float c = (float) Math.cos(a), s = (float) Math.sin(a);
+                buf.vertex(m, c * 0.72f, 0.0f, s * 0.72f).color(r2, g2, b2, 45);
+                buf.vertex(m, c * 0.96f, 0.0f, s * 0.96f).color(r1, g1, b1, 200);
             }
-            BufferRenderer.drawWithGlobalProgram(ringBuf.end());
+            BufferRenderer.drawWithGlobalProgram(buf.end());
+            matrices.pop();
+        }
+
+        if (angelHaloEnabled) {
+            matrices.push();
+            float bob = (float) Math.sin(now / 400.0) * 0.03f;
+            matrices.translate(px, py + headTop + 0.16 + bob, pz);
+            BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
+            Matrix4f m = matrices.peek().getPositionMatrix();
+            for (int i = 0; i <= 36; i++) {
+                double a = (Math.PI * 2 * i) / 36;
+                float c = (float) Math.cos(a), s = (float) Math.sin(a);
+                buf.vertex(m, c * 0.28f, 0.0f, s * 0.28f).color(r2, g2, b2, 130);
+                buf.vertex(m, c * 0.36f, 0.02f, s * 0.36f).color(r1, g1, b1, 225);
+            }
+            BufferRenderer.drawWithGlobalProgram(buf.end());
+            matrices.pop();
+        }
+
+        if (cosmoWingsEnabled) {
+            matrices.push();
+            matrices.translate(px, py + client.player.getHeight() * 0.68, pz);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
+            float flap = (float) Math.sin(now / 260.0) * 18.0f + 22.0f;
+
+            for (int side : new int[]{-1, 1}) {
+                matrices.push();
+                matrices.translate(side * 0.12f, 0.0f, -0.16f);
+                matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * flap));
+                BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
+                Matrix4f m = matrices.peek().getPositionMatrix();
+                buf.vertex(m, 0.0f, 0.05f, 0.0f).color(r1, g1, b1, 215);
+                buf.vertex(m, side * 0.75f, 0.45f, -0.15f).color(r2, g2, b2, 175);
+                buf.vertex(m, side * 0.95f, 0.10f, -0.22f).color(r1, g1, b1, 155);
+                buf.vertex(m, side * 0.65f, -0.35f, -0.15f).color(r2, g2, b2, 135);
+                buf.vertex(m, side * 0.20f, -0.45f, -0.05f).color(r1, g1, b1, 165);
+                BufferRenderer.drawWithGlobalProgram(buf.end());
+                matrices.pop();
+            }
+            matrices.pop();
+        }
+
+        if (starCrownEnabled) {
+            matrices.push();
+            matrices.translate(px, py + headTop + 0.05, pz);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((now % 4000L) / 4000.0f * 360.0f));
+            BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+            Matrix4f m = matrices.peek().getPositionMatrix();
+            int spikes = 8;
+            for (int i = 0; i < spikes; i++) {
+                double a1 = (Math.PI * 2 * i) / spikes;
+                double a2 = (Math.PI * 2 * (i + 0.7)) / spikes;
+                double aMid = (a1 + a2) / 2.0;
+                float r = 0.34f;
+                buf.vertex(m, (float) Math.cos(a1) * r, 0.0f, (float) Math.sin(a1) * r).color(r2, g2, b2, 195);
+                buf.vertex(m, (float) Math.cos(a2) * r, 0.0f, (float) Math.sin(a2) * r).color(r2, g2, b2, 195);
+                buf.vertex(m, (float) Math.cos(aMid) * (r + 0.06f), 0.22f, (float) Math.sin(aMid) * (r + 0.06f)).color(r1, g1, b1, 235);
+            }
+            BufferRenderer.drawWithGlobalProgram(buf.end());
+            matrices.pop();
+        }
+
+        if (auraShieldEnabled) {
+            matrices.push();
+            matrices.translate(px, py + 0.06, pz);
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-(now % 5000L) / 5000.0f * 360.0f));
+            BufferBuilder buf = tessellator.begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
+            Matrix4f m = matrices.peek().getPositionMatrix();
+            for (int i = 0; i <= 6; i++) {
+                double a = (Math.PI * 2 * i) / 6;
+                float c = (float) Math.cos(a), s = (float) Math.sin(a);
+                buf.vertex(m, c * 0.65f, 0.0f, s * 0.65f).color(r2, g2, b2, 185);
+                buf.vertex(m, c * 0.65f, 0.25f, s * 0.65f).color(r1, g1, b1, 25);
+            }
+            BufferRenderer.drawWithGlobalProgram(buf.end());
             matrices.pop();
         }
 
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
     }
-
-    private void onHudRender(DrawContext context, RenderTickCounter tickCounter) {
+     private void onHudRender(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return;
         int screenW = client.getWindow().getScaledWidth();
@@ -198,14 +276,15 @@ public class CosmoClient implements ClientModInitializer {
             int bx = (int) client.player.getX();
             int by = (int) client.player.getY();
             int bz = (int) client.player.getZ();
-            String text = "§d§lCOSMO §7| §b" + fps + " FPS §7| §f" + bx + " " + by + " " + bz;
+            String title = sakuraTheme ? "§d§lSAKURA §7| §f" : "§5§lCOSMO §7| §9";
+            String text = title + fps + " FPS §7| §f" + bx + " " + by + " " + bz;
             int width = client.textRenderer.getWidth(text) + 16;
             int x = (screenW - width) / 2;
             int y = 6;
 
-            context.fill(x, y, x + width, y + 17, 0xBB100820);
-            context.fill(x, y, x + width / 2, y + 2, 0xFFBB44FF);
-            context.fill(x + width / 2, y, x + width, y + 2, 0xFF00E5FF);
+            context.fill(x, y, x + width, y + 17, hexBg());
+            context.fill(x, y, x + width / 2, y + 2, hexColor1());
+            context.fill(x + width / 2, y, x + width, y + 2, hexColor2());
             context.drawTextWithShadow(client.textRenderer, Text.literal(text), x + 8, y + 5, 0xFFFFFF);
         }
 
@@ -221,9 +300,9 @@ public class CosmoClient implements ClientModInitializer {
             double dist = client.player.distanceTo(lastTarget);
             int armor = lastTarget.getArmor();
 
-            context.fill(x, y, x + boxW, y + boxH, 0xCC100820);
-            context.fill(x, y, x + boxW, y + 2, 0xFF00E5FF);
-            context.fill(x, y + boxH - 1, x + boxW, y + boxH, 0x66BB44FF);
+            context.fill(x, y, x + boxW, y + boxH, hexBg());
+            context.fill(x, y, x + boxW, y + 2, hexColor2());
+            context.fill(x, y + boxH - 1, x + boxW, y + boxH, hexColor1());
 
             String name = lastTarget.getName().getString();
             if (name.length() > 14) name = name.substring(0, 14) + "..";
@@ -233,74 +312,71 @@ public class CosmoClient implements ClientModInitializer {
             int distW = client.textRenderer.getWidth(distText);
             context.drawTextWithShadow(client.textRenderer, Text.literal(distText), x + boxW - distW - 7, y + 6, 0xAAAAAA);
 
-            String stats = String.format("§d❤ %.1f  §b🛡 %d", hp, armor);
+            String hpColor = sakuraTheme ? "§d" : "§9";
+            String stats = String.format(hpColor + "❤ %.1f  §f🛡 %d", hp, armor);
             context.drawTextWithShadow(client.textRenderer, Text.literal(stats), x + 7, y + 18, 0xFFFFFF);
 
             int barW = boxW - 14;
             int filled = (int) (barW * ratio);
             context.fill(x + 7, y + 31, x + 7 + barW, y + 36, 0x44FFFFFF);
-            context.fill(x + 7, y + 31, x + 7 + filled, y + 36, 0xFFBB44FF);
+            context.fill(x + 7, y + 31, x + 7 + filled, y + 36, hexColor1());
             if (filled > 2) {
-                context.fill(x + 7 + filled - 2, y + 31, x + 7 + filled, y + 36, 0xFF00E5FF);
+                context.fill(x + 7 + filled - 2, y + 31, x + 7 + filled, y + 36, hexColor2());
             }
         }
     }
 
     public static class CosmoClickGui extends Screen {
+        private int boxX, boxY, boxW, boxH;
+
         protected CosmoClickGui() {
             super(Text.literal("Cosmo Visuals Menu"));
         }
 
         @Override
         protected void init() {
-            int leftX = this.width / 2 - 155;
-            int rightX = this.width / 2 + 5;
-            int startY = this.height / 2 - 65;
+            boxW = 316;
+            boxH = 192;
+            boxX = (this.width - boxW) / 2;
+            boxY = (this.height - boxH) / 2;
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Top HUD", watermarkEnabled), b -> {
-                watermarkEnabled = !watermarkEnabled;
-                b.setMessage(getLabel("Top HUD", watermarkEnabled));
-            }).dimensions(leftX, startY, 150, 20).build());
+            this.addDrawableChild(ButtonWidget.builder(getThemeLabel(), b -> {
+                sakuraTheme = !sakuraTheme;
+                b.setMessage(getThemeLabel());
+            }).dimensions(boxX + boxW - 134, boxY + 6, 104, 20).build());
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Target HUD", targetHudEnabled), b -> {
-                targetHudEnabled = !targetHudEnabled;
-                b.setMessage(getLabel("Target HUD", targetHudEnabled));
-            }).dimensions(leftX, startY + 25, 150, 20).build());
+            this.addDrawableChild(ButtonWidget.builder(Text.literal("§c§l✕"), b -> this.close())
+                    .dimensions(boxX + boxW - 26, boxY + 6, 20, 20).build());
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Hit Hearts", hitParticlesEnabled), b -> {
-                hitParticlesEnabled = !hitParticlesEnabled;
-                b.setMessage(getLabel("Hit Hearts", hitParticlesEnabled));
-            }).dimensions(leftX, startY + 50, 150, 20).build());
+            int leftX = boxX + 10;
+            int rightX = boxX + 162;
+            int startY = boxY + 38;
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Fullbright", fullbrightEnabled), b -> {
-                fullbrightEnabled = !fullbrightEnabled;
-                b.setMessage(getLabel("Fullbright", fullbrightEnabled));
-            }).dimensions(leftX, startY + 75, 150, 20).build());
+            addToggle(leftX, startY, "Top HUD", () -> watermarkEnabled, v -> watermarkEnabled = v);
+            addToggle(leftX, startY + 24, "Target HUD", () -> targetHudEnabled, v -> targetHudEnabled = v);
+            addToggle(leftX, startY + 48, "Hit Particles", () -> hitParticlesEnabled, v -> hitParticlesEnabled = v);
+            addToggle(leftX, startY + 72, "Trails", () -> trailsEnabled, v -> trailsEnabled = v);
+            addToggle(leftX, startY + 96, "Jump Circles", () -> jumpCirclesEnabled, v -> jumpCirclesEnabled = v);
+            addToggle(leftX, startY + 120, "Fullbright", () -> fullbrightEnabled, v -> fullbrightEnabled = v);
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("China Hat", chinaHatEnabled), b -> {
-                chinaHatEnabled = !chinaHatEnabled;
-                b.setMessage(getLabel("China Hat", chinaHatEnabled));
-            }).dimensions(rightX, startY, 150, 20).build());
+            addToggle(rightX, startY, "China Hat", () -> chinaHatEnabled, v -> chinaHatEnabled = v);
+            addToggle(rightX, startY + 24, "Saturn Ring", () -> saturnRingEnabled, v -> saturnRingEnabled = v);
+            addToggle(rightX, startY + 48, "Angel Halo", () -> angelHaloEnabled, v -> angelHaloEnabled = v);
+            addToggle(rightX, startY + 72, "Cosmo Wings", () -> cosmoWingsEnabled, v -> cosmoWingsEnabled = v);
+            addToggle(rightX, startY + 96, "Star Crown", () -> starCrownEnabled, v -> starCrownEnabled = v);
+            addToggle(rightX, startY + 120, "Aura Shield", () -> auraShieldEnabled, v -> auraShieldEnabled = v);
+        }
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Saturn Ring", saturnRingEnabled), b -> {
-                saturnRingEnabled = !saturnRingEnabled;
-                b.setMessage(getLabel("Saturn Ring", saturnRingEnabled));
-            }).dimensions(rightX, startY + 25, 150, 20).build());
+        private Text getThemeLabel() {
+            return Text.literal(sakuraTheme ? "§dTheme: SAKURA 🌸" : "§5Theme: §9COSMO ✦");
+        }
 
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Neon Trails", trailsEnabled), b -> {
-                trailsEnabled = !trailsEnabled;
-                b.setMessage(getLabel("Neon Trails", trailsEnabled));
-            }).dimensions(rightX, startY + 50, 150, 20).build());
-
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Jump Circles", jumpCirclesEnabled), b -> {
-                jumpCirclesEnabled = !jumpCirclesEnabled;
-                b.setMessage(getLabel("Jump Circles", jumpCirclesEnabled));
-            }).dimensions(rightX, startY + 75, 150, 20).build());
-
-            this.addDrawableChild(ButtonWidget.builder(getLabel("Cosmo Orbit", orbitParticlesEnabled), b -> {
-                orbitParticlesEnabled = !orbitParticlesEnabled;
-                b.setMessage(getLabel("Cosmo Orbit", orbitParticlesEnabled));
-            }).dimensions(this.width / 2 - 75, startY + 102, 150, 20).build());
+        private void addToggle(int x, int y, String name, java.util.function.BooleanSupplier getter, java.util.function.Consumer<Boolean> setter) {
+            this.addDrawableChild(ButtonWidget.builder(getLabel(name, getter.getAsBoolean()), b -> {
+                boolean next = !getter.getAsBoolean();
+                setter.accept(next);
+                b.setMessage(getLabel(name, next));
+            }).dimensions(x, y, 144, 20).build());
         }
 
         private Text getLabel(String name, boolean state) {
@@ -308,12 +384,30 @@ public class CosmoClient implements ClientModInitializer {
         }
 
         @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            boolean handled = super.mouseClicked(mouseX, mouseY, button);
+            if (!handled && (mouseX < boxX || mouseX > boxX + boxW || mouseY < boxY || mouseY > boxY + boxH)) {
+                this.close();
+                return true;
+            }
+            return handled;
+        }
+
+        @Override
         public void render(DrawContext context, int mouseX, int mouseY, float delta) {
             this.renderBackground(context, mouseX, mouseY, delta);
-            int centerX = this.width / 2;
-            int startY = this.height / 2 - 88;
-            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("§d§l✦ COSMO VISUALS v1.1 ✦"), centerX, startY, 0xFFFFFF);
+            context.fill(boxX, boxY, boxX + boxW, boxY + boxH, hexBg());
+            context.fill(boxX, boxY, boxX + boxW / 2, boxY + 2, hexColor1());
+            context.fill(boxX + boxW / 2, boxY, boxX + boxW, boxY + 2, hexColor2());
+            context.fill(boxX, boxY + boxH - 2, boxX + boxW, boxY + boxH, hexColor1());
+
+            String header = sakuraTheme ? "§d§l🌸 SAKURA VISUALS §f1.2" : "§5§l✦ §9§lCOSMO VISUALS §f1.2";
+            context.drawTextWithShadow(this.textRenderer, Text.literal(header), boxX + 12, boxY + 11, 0xFFFFFF);
+            context.drawTextWithShadow(this.textRenderer, Text.literal("§7Visuals & HUD"), boxX + 12, boxY + 27, 0xAAAAAA);
+            context.drawTextWithShadow(this.textRenderer, Text.literal("§73D Cosmetics"), boxX + 164, boxY + 27, 0xAAAAAA);
+
             super.render(context, mouseX, mouseY, delta);
         }
     }
 }
+   
