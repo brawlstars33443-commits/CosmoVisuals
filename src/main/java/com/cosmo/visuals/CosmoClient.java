@@ -674,3 +674,4 @@ public class CosmoClient implements ClientModInitializer {
             super.render(context, mouseX, mouseY, delta);
         }
     }
+}
