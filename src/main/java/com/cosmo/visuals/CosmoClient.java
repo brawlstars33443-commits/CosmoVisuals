@@ -15,7 +15,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.BufferRenderer; // Добавлено
+import net.minecraft.client.render.BuiltBuffer;     // Добавлено
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
@@ -200,7 +201,7 @@ public class CosmoClient implements ClientModInitializer {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableCull();
-            RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+            // RenderSystem.setShader(GameRenderer::getPositionColorProgram); // УДАЛЕНО: метода нет в 1.21.4
 
             if (config.targetEsp && lastTarget != null && lastTarget.isAlive() && now - lastTargetTime < 2500L) {
                 if (client.player.squaredDistanceTo(lastTarget) < 64.0) {
@@ -356,7 +357,9 @@ public class CosmoClient implements ClientModInitializer {
             buf.vertex(mat, cos * innerR, 0.0f, sin * innerR).color(r, g, b, a);
             buf.vertex(mat, cos * outerR, 0.0f, sin * outerR).color(r, g, b, a);
         }
-        tess.draw();
+        // tess.draw(); // УДАЛЕНО
+        BuiltBuffer built = buf.end();
+        BufferRenderer.drawWithGlobalProgram(built);
     }
 
     private static void render3DParticle(MatrixStack matrices, Vec3d cam, Particle3D p, long now) {
@@ -540,7 +543,9 @@ public class CosmoClient implements ClientModInitializer {
         buf.vertex(mat, x2, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
         buf.vertex(mat, x1, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
 
-        tess.draw();
+        // tess.draw(); // УДАЛЕНО
+        BuiltBuffer built = buf.end();
+        BufferRenderer.drawWithGlobalProgram(built);
     }
 
     public static void saveConfig() {
@@ -779,4 +784,4 @@ public class CosmoClient implements ClientModInitializer {
             return false;
         }
     }
-}
+                }
