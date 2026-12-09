@@ -197,8 +197,7 @@ public class CosmoClient implements ClientModInitializer {
             Vec3d cam = context.camera().getPos();
             long now = System.currentTimeMillis();
 
-            // Активируем шейдер для 3D-рисования
-            RenderSystem.setShader(net.minecraft.client.render.GameRenderer::getPositionColorProgram); 
+            // Активируем шейдер для 3D-рисования 
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableCull();
