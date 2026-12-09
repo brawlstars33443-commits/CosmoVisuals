@@ -14,14 +14,8 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderPhase;
+import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
@@ -189,6 +183,7 @@ public class CosmoClient implements ClientModInitializer {
             }
         });
 
+        // НОВЫЙ РЕНДЕР 3D-ОБЪЕКТОВ
         WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.world == null || client.player == null) return;
@@ -197,27 +192,28 @@ public class CosmoClient implements ClientModInitializer {
             Vec3d cam = context.camera().getPos();
             long now = System.currentTimeMillis();
 
-            // Активируем шейдер для 3D-рисования 
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableCull();
-            RenderSystem.enableDepthTest();
+            // Получаем провайдер для отрисовки
+            VertexConsumerProvider.Immediate consumers = client.getBufferBuilders().getEntityVertexConsumers();
+            VertexConsumer buffer = consumers.getBuffer(RenderLayer.getDebugFilledBox());
 
+            // ВАЖНО: В 1.21.4 матрицы из контекста уже включают позицию камеры, 
+            // поэтому мы не вычитаем cam вручную, а используем локальные координаты.
+            
             if (config.targetEsp && lastTarget != null && lastTarget.isAlive() && now - lastTargetTime < 2500L) {
                 if (client.player.squaredDistanceTo(lastTarget) < 64.0) {
-                    renderTargetRing(matrices, cam, lastTarget, now);
+                    renderTargetRing(matrices, buffer, lastTarget, now);
                 }
             }
 
             if (config.jumpWave) {
                 for (JumpRing3D ring : jumpRings) {
-                    renderJumpRing(matrices, cam, ring, now);
+                    renderJumpRing(matrices, buffer, ring, now);
                 }
             }
 
             if (config.particles3d) {
                 for (Particle3D p : particles) {
-                    render3DParticle(matrices, cam, p, now);
+                    render3DParticle(matrices, buffer, p, now);
                 }
             }
 
@@ -225,11 +221,11 @@ public class CosmoClient implements ClientModInitializer {
                 if (player == client.player && client.options.getPerspective().isFirstPerson()) {
                     continue;
                 }
-                renderPlayerCosmetics(matrices, cam, player, now);
+                renderPlayerCosmetics(matrices, buffer, player, now);
             }
 
-            RenderSystem.enableCull();
-            RenderSystem.disableBlend();
+            // Обязательно вызываем draw() у провайдера, чтобы всё отрисовалось
+            consumers.draw();
         });
     }
 
@@ -314,34 +310,32 @@ public class CosmoClient implements ClientModInitializer {
         ctx.fill(w / 2 - 22, h - 27, w / 2 + 22, h - 25, color);
     }
 
-    private static void renderTargetRing(MatrixStack matrices, Vec3d cam, LivingEntity target, long now) {
+    // --- НОВЫЕ МЕТОДЫ РЕНДЕРА С ИСПОЛЬЗОВАНИЕМ VERTEXCONSUMER ---
+
+    private static void renderTargetRing(MatrixStack matrices, VertexConsumer buffer, LivingEntity target, long now) {
         matrices.push();
-        double x = target.getX() - cam.x;
-        double y = target.getY() - cam.y + 0.15;
-        double z = target.getZ() - cam.z;
-        matrices.translate(x, y, z);
+        // Используем относительные координаты, так как матрица уже центрирована камерой
+        Vec3d pos = target.getLerpedPos(now / 1000f); 
+        matrices.translate(pos.x, pos.y + 0.15, pos.z);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((now % 3600L) / 10.0f));
 
-        drawRing(matrices, 0.65f, 0.72f, config.theme.primary, 0xAA);
+        drawRing(matrices, buffer, 0.65f, 0.72f, config.theme.primary, 0xAA);
         matrices.pop();
     }
 
-    private static void renderJumpRing(MatrixStack matrices, Vec3d cam, JumpRing3D ring, long now) {
+    private static void renderJumpRing(MatrixStack matrices, VertexConsumer buffer, JumpRing3D ring, long now) {
         float t = MathHelper.clamp((now - ring.bornMs()) / (float) ring.lifeMs(), 0.0f, 1.0f);
         float radius = 0.25f + t * 1.15f;
         int alpha = (int) ((1.0f - t) * 180.0f);
 
         matrices.push();
-        matrices.translate(ring.center().x - cam.x, ring.center().y - cam.y, ring.center().z - cam.z);
-        drawRing(matrices, radius, radius + 0.08f, config.theme.secondary, alpha);
+        matrices.translate(ring.center().x, ring.center().y, ring.center().z);
+        drawRing(matrices, buffer, radius, radius + 0.08f, config.theme.secondary, alpha);
         matrices.pop();
     }
 
-    private static void drawRing(MatrixStack matrices, float innerR, float outerR, int rgb, int alpha) {
+    private static void drawRing(MatrixStack matrices, VertexConsumer buffer, float innerR, float outerR, int rgb, int alpha) {
         Matrix4f mat = matrices.peek().getPositionMatrix();
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-
         float r = ((rgb >> 16) & 0xFF) / 255.0f;
         float g = ((rgb >> 8) & 0xFF) / 255.0f;
         float b = (rgb & 0xFF) / 255.0f;
@@ -352,14 +346,12 @@ public class CosmoClient implements ClientModInitializer {
             double ang = (Math.PI * 2.0 * i) / segs;
             float cos = (float) Math.cos(ang);
             float sin = (float) Math.sin(ang);
-            buf.vertex(mat, cos * innerR, 0.0f, sin * innerR).color(r, g, b, a);
-            buf.vertex(mat, cos * outerR, 0.0f, sin * outerR).color(r, g, b, a);
+            buffer.vertex(mat, cos * innerR, 0.0f, sin * innerR).color(r, g, b, a);
+            buffer.vertex(mat, cos * outerR, 0.0f, sin * outerR).color(r, g, b, a);
         }
-        BuiltBuffer built = buf.end();
-        BufferRenderer.drawWithGlobalProgram(built);
     }
 
-    private static void render3DParticle(MatrixStack matrices, Vec3d cam, Particle3D p, long now) {
+    private static void render3DParticle(MatrixStack matrices, VertexConsumer buffer, Particle3D p, long now) {
         float age = (now - p.bornMs()) / (float) p.lifeMs();
         if (age > 1.0f) return;
 
@@ -369,16 +361,17 @@ public class CosmoClient implements ClientModInitializer {
         int rgb = p.petal() ? 0xFFFF9EC7 : config.theme.primary;
 
         matrices.push();
-        matrices.translate(cur.x - cam.x, cur.y - cam.y, cur.z - cam.z);
+        matrices.translate(cur.x, cur.y, cur.z);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees((now % 2000L) * 0.18f));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(35.0f));
-        drawBox(matrices, -size, -size * 0.35f, -size, size, size * 0.35f, size, rgb, alpha);
+        drawBox(matrices, buffer, -size, -size * 0.35f, -size, size, size * 0.35f, size, rgb, alpha);
         matrices.pop();
     }
 
-    private static void renderPlayerCosmetics(MatrixStack matrices, Vec3d cam, PlayerEntity player, long now) {
+    private static void renderPlayerCosmetics(MatrixStack matrices, VertexConsumer buffer, PlayerEntity player, long now) {
         matrices.push();
-        matrices.translate(player.getX() - cam.x, player.getY() - cam.y, player.getZ() - cam.z);
+        Vec3d pos = player.getLerpedPos(now / 1000f);
+        matrices.translate(pos.x, pos.y, pos.z);
 
         float bodyYaw = player.bodyYaw;
         float headYaw = player.headYaw;
@@ -391,19 +384,19 @@ public class CosmoClient implements ClientModInitializer {
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pitch));
 
         if (config.catEars) {
-            renderDetailedCatEars(matrices, swing);
+            renderDetailedCatEars(matrices, buffer, swing);
         }
         if (config.cyberVisor) {
-            renderDetailedGlasses(matrices);
+            renderDetailedGlasses(matrices, buffer);
         }
         if (config.chinaHat) {
-            drawBox(matrices, -0.45f, 0.28f, -0.45f, 0.45f, 0.33f, 0.45f, 0xFF3A3E4A, 255);
-            drawBox(matrices, -0.22f, 0.33f, -0.22f, 0.22f, 0.44f, 0.22f, 0xFF2B2E38, 255);
+            drawBox(matrices, buffer, -0.45f, 0.28f, -0.45f, 0.45f, 0.33f, 0.45f, 0xFF3A3E4A, 255);
+            drawBox(matrices, buffer, -0.22f, 0.33f, -0.22f, 0.22f, 0.44f, 0.22f, 0xFF2B2E38, 255);
         }
         if (config.angelHalo) {
             matrices.push();
             matrices.translate(0.0, 0.46, 0.0);
-            drawRing(matrices, 0.22f, 0.28f, 0xFFF2D479, 235);
+            drawRing(matrices, buffer, 0.22f, 0.28f, 0xFFF2D479, 235);
             matrices.pop();
         }
         matrices.pop();
@@ -413,29 +406,29 @@ public class CosmoClient implements ClientModInitializer {
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 
         if (config.backpack) {
-            renderDetailedBackpack(matrices, swing);
+            renderDetailedBackpack(matrices, buffer, swing);
         }
         if (config.wings2) {
             float flap = (float) Math.sin(now * 0.008) * 0.18f;
             matrices.push();
             matrices.translate(0.0, 0.12, 0.16);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(25.0f + flap * 45.0f));
-            drawBox(matrices, 0.02f, -0.24f, 0.0f, 0.46f, 0.24f, 0.04f, 0xFF232631, 255);
-            drawBox(matrices, 0.08f, -0.16f, 0.03f, 0.38f, 0.16f, 0.05f, config.theme.primary, 210);
+            drawBox(matrices, buffer, 0.02f, -0.24f, 0.0f, 0.46f, 0.24f, 0.04f, 0xFF232631, 255);
+            drawBox(matrices, buffer, 0.08f, -0.16f, 0.03f, 0.38f, 0.16f, 0.05f, config.theme.primary, 210);
             matrices.pop();
 
             matrices.push();
             matrices.translate(0.0, 0.12, 0.16);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-25.0f - flap * 45.0f));
-            drawBox(matrices, -0.46f, -0.24f, 0.0f, -0.02f, 0.24f, 0.04f, 0xFF232631, 255);
-            drawBox(matrices, -0.38f, -0.16f, 0.03f, -0.08f, 0.16f, 0.05f, config.theme.primary, 210);
+            drawBox(matrices, buffer, -0.46f, -0.24f, 0.0f, -0.02f, 0.24f, 0.04f, 0xFF232631, 255);
+            drawBox(matrices, buffer, -0.38f, -0.16f, 0.03f, -0.08f, 0.16f, 0.05f, config.theme.primary, 210);
             matrices.pop();
         }
         if (config.saturnRing) {
             matrices.push();
             matrices.translate(0.0, 0.05, 0.0);
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(22.0f));
-            drawRing(matrices, 0.55f, 0.66f, 0xFFD6BE8A, 210);
+            drawRing(matrices, buffer, 0.55f, 0.66f, 0xFFD6BE8A, 210);
             matrices.pop();
         }
         matrices.pop();
@@ -443,7 +436,7 @@ public class CosmoClient implements ClientModInitializer {
         matrices.pop();
     }
 
-    private static void renderDetailedCatEars(MatrixStack matrices, float swing) {
+    private static void renderDetailedCatEars(MatrixStack matrices, VertexConsumer buffer, float swing) {
         int outerFur = config.theme == Theme.SAKURA ? 0xFFF2C6D8 : 0xFF2D313D;
         int tipFur = config.theme == Theme.SAKURA ? 0xFFE3A6C0 : 0xFF20232C;
         int innerEar = config.theme == Theme.SAKURA ? 0xFFD97C9F : 0xFF6B5B95;
@@ -451,36 +444,36 @@ public class CosmoClient implements ClientModInitializer {
         matrices.push();
         matrices.translate(-0.22, 0.25, -0.02);
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(10.0f + swing * 6.0f));
-        drawBox(matrices, -0.11f, 0.0f, -0.07f, 0.11f, 0.11f, 0.07f, outerFur, 255);
-        drawBox(matrices, -0.07f, 0.11f, -0.05f, 0.07f, 0.20f, 0.05f, tipFur, 255);
-        drawBox(matrices, -0.05f, 0.02f, -0.08f, 0.05f, 0.13f, -0.05f, innerEar, 255);
+        drawBox(matrices, buffer, -0.11f, 0.0f, -0.07f, 0.11f, 0.11f, 0.07f, outerFur, 255);
+        drawBox(matrices, buffer, -0.07f, 0.11f, -0.05f, 0.07f, 0.20f, 0.05f, tipFur, 255);
+        drawBox(matrices, buffer, -0.05f, 0.02f, -0.08f, 0.05f, 0.13f, -0.05f, innerEar, 255);
         matrices.pop();
 
         matrices.push();
         matrices.translate(0.22, 0.25, -0.02);
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-10.0f - swing * 6.0f));
-        drawBox(matrices, -0.11f, 0.0f, -0.07f, 0.11f, 0.11f, 0.07f, outerFur, 255);
-        drawBox(matrices, -0.07f, 0.11f, -0.05f, 0.07f, 0.20f, 0.05f, tipFur, 255);
-        drawBox(matrices, -0.05f, 0.02f, -0.08f, 0.05f, 0.13f, -0.05f, innerEar, 255);
+        drawBox(matrices, buffer, -0.11f, 0.0f, -0.07f, 0.11f, 0.11f, 0.07f, outerFur, 255);
+        drawBox(matrices, buffer, -0.07f, 0.11f, -0.05f, 0.07f, 0.20f, 0.05f, tipFur, 255);
+        drawBox(matrices, buffer, -0.05f, 0.02f, -0.08f, 0.05f, 0.13f, -0.05f, innerEar, 255);
         matrices.pop();
     }
 
-    private static void renderDetailedGlasses(MatrixStack matrices) {
+    private static void renderDetailedGlasses(MatrixStack matrices, VertexConsumer buffer) {
         int frameColor = 0xFF1C1F26;
         int lensColor = config.theme == Theme.SAKURA ? 0xFF8C5A72 : 0xFF3E5278;
 
-        drawBox(matrices, -0.26f, 0.01f, -0.27f, -0.04f, 0.13f, -0.23f, frameColor, 255);
-        drawBox(matrices, 0.04f, 0.01f, -0.27f, 0.26f, 0.13f, -0.23f, frameColor, 255);
-        drawBox(matrices, -0.04f, 0.06f, -0.26f, 0.04f, 0.10f, -0.24f, frameColor, 255);
+        drawBox(matrices, buffer, -0.26f, 0.01f, -0.27f, -0.04f, 0.13f, -0.23f, frameColor, 255);
+        drawBox(matrices, buffer, 0.04f, 0.01f, -0.27f, 0.26f, 0.13f, -0.23f, frameColor, 255);
+        drawBox(matrices, buffer, -0.04f, 0.06f, -0.26f, 0.04f, 0.10f, -0.24f, frameColor, 255);
 
-        drawBox(matrices, -0.23f, 0.03f, -0.265f, -0.07f, 0.11f, -0.245f, lensColor, 235);
-        drawBox(matrices, 0.07f, 0.03f, -0.265f, 0.23f, 0.11f, -0.245f, lensColor, 235);
+        drawBox(matrices, buffer, -0.23f, 0.03f, -0.265f, -0.07f, 0.11f, -0.245f, lensColor, 235);
+        drawBox(matrices, buffer, 0.07f, 0.03f, -0.265f, 0.23f, 0.11f, -0.245f, lensColor, 235);
 
-        drawBox(matrices, -0.27f, 0.07f, -0.24f, -0.25f, 0.11f, 0.22f, frameColor, 255);
-        drawBox(matrices, 0.25f, 0.07f, -0.24f, 0.27f, 0.11f, 0.22f, frameColor, 255);
+        drawBox(matrices, buffer, -0.27f, 0.07f, -0.24f, -0.25f, 0.11f, 0.22f, frameColor, 255);
+        drawBox(matrices, buffer, 0.25f, 0.07f, -0.24f, 0.27f, 0.11f, 0.22f, frameColor, 255);
     }
 
-    private static void renderDetailedBackpack(MatrixStack matrices, float swing) {
+    private static void renderDetailedBackpack(MatrixStack matrices, VertexConsumer buffer, float swing) {
         int mainBody = 0xFF4A3B32;
         int flapColor = 0xFF382C25;
         int pocketColor = 0xFF5C4A3F;
@@ -489,59 +482,54 @@ public class CosmoClient implements ClientModInitializer {
         matrices.push();
         matrices.translate(0.0, 0.0, swing * 0.02);
 
-        drawBox(matrices, -0.22f, -0.22f, 0.13f, 0.22f, 0.22f, 0.27f, mainBody, 255);
-        drawBox(matrices, -0.23f, 0.08f, 0.12f, 0.23f, 0.23f, 0.28f, flapColor, 255);
-        drawBox(matrices, -0.15f, -0.18f, 0.26f, 0.15f, 0.02f, 0.31f, pocketColor, 255);
-        drawBox(matrices, -0.04f, 0.04f, 0.275f, 0.04f, 0.11f, 0.295f, 0xFFC4A265, 255);
+        drawBox(matrices, buffer, -0.22f, -0.22f, 0.13f, 0.22f, 0.22f, 0.27f, mainBody, 255);
+        drawBox(matrices, buffer, -0.23f, 0.08f, 0.12f, 0.23f, 0.23f, 0.28f, flapColor, 255);
+        drawBox(matrices, buffer, -0.15f, -0.18f, 0.26f, 0.15f, 0.02f, 0.31f, pocketColor, 255);
+        drawBox(matrices, buffer, -0.04f, 0.04f, 0.275f, 0.04f, 0.11f, 0.295f, 0xFFC4A265, 255);
 
-        drawBox(matrices, -0.21f, -0.20f, -0.13f, -0.13f, 0.21f, 0.14f, strapColor, 255);
-        drawBox(matrices, 0.13f, -0.20f, -0.13f, 0.21f, 0.21f, 0.14f, strapColor, 255);
+        drawBox(matrices, buffer, -0.21f, -0.20f, -0.13f, -0.13f, 0.21f, 0.14f, strapColor, 255);
+        drawBox(matrices, buffer, 0.13f, -0.20f, -0.13f, 0.21f, 0.21f, 0.14f, strapColor, 255);
 
         matrices.pop();
     }
 
-    private static void drawBox(MatrixStack matrices, float x1, float y1, float z1, float x2, float y2, float z2, int rgb, int alpha) {
+    private static void drawBox(MatrixStack matrices, VertexConsumer buffer, float x1, float y1, float z1, float x2, float y2, float z2, int rgb, int alpha) {
         Matrix4f mat = matrices.peek().getPositionMatrix();
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buf = tess.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-
         float r = ((rgb >> 16) & 0xFF) / 255.0f;
         float g = ((rgb >> 8) & 0xFF) / 255.0f;
         float b = (rgb & 0xFF) / 255.0f;
         float a = MathHelper.clamp(alpha / 255.0f, 0.0f, 1.0f);
 
-        buf.vertex(mat, x1, y1, z2).color(r, g, b, a);
-        buf.vertex(mat, x2, y1, z2).color(r, g, b, a);
-        buf.vertex(mat, x2, y2, z2).color(r, g, b, a);
-        buf.vertex(mat, x1, y2, z2).color(r, g, b, a);
+        // Рисуем 6 граней куба
+        buffer.vertex(mat, x1, y1, z2).color(r, g, b, a);
+        buffer.vertex(mat, x2, y1, z2).color(r, g, b, a);
+        buffer.vertex(mat, x2, y2, z2).color(r, g, b, a);
+        buffer.vertex(mat, x1, y2, z2).color(r, g, b, a);
 
-        buf.vertex(mat, x2, y1, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
-        buf.vertex(mat, x1, y1, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
-        buf.vertex(mat, x1, y2, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
-        buf.vertex(mat, x2, y2, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
+        buffer.vertex(mat, x2, y1, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
+        buffer.vertex(mat, x1, y1, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
+        buffer.vertex(mat, x1, y2, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
+        buffer.vertex(mat, x2, y2, z1).color(r * 0.8f, g * 0.8f, b * 0.8f, a);
 
-        buf.vertex(mat, x1, y1, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x1, y1, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x1, y2, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x1, y2, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x1, y1, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x1, y1, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x1, y2, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x1, y2, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
 
-        buf.vertex(mat, x2, y1, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x2, y1, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x2, y2, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
-        buf.vertex(mat, x2, y2, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x2, y1, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x2, y1, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x2, y2, z1).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
+        buffer.vertex(mat, x2, y2, z2).color(r * 0.9f, g * 0.9f, b * 0.9f, a);
 
-        buf.vertex(mat, x1, y2, z2).color(r, g, b, a);
-        buf.vertex(mat, x2, y2, z2).color(r, g, b, a);
-        buf.vertex(mat, x2, y2, z1).color(r, g, b, a);
-        buf.vertex(mat, x1, y2, z1).color(r, g, b, a);
+        buffer.vertex(mat, x1, y2, z2).color(r, g, b, a);
+        buffer.vertex(mat, x2, y2, z2).color(r, g, b, a);
+        buffer.vertex(mat, x2, y2, z1).color(r, g, b, a);
+        buffer.vertex(mat, x1, y2, z1).color(r, g, b, a);
 
-        buf.vertex(mat, x1, y1, z1).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
-        buf.vertex(mat, x2, y1, z1).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
-        buf.vertex(mat, x2, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
-        buf.vertex(mat, x1, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
-
-        BuiltBuffer built = buf.end();
-        BufferRenderer.drawWithGlobalProgram(built);
+        buffer.vertex(mat, x1, y1, z1).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
+        buffer.vertex(mat, x2, y1, z1).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
+        buffer.vertex(mat, x2, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
+        buffer.vertex(mat, x1, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
     }
 
     public static void saveConfig() {
@@ -650,7 +638,6 @@ public class CosmoClient implements ClientModInitializer {
 
         @Override
         public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            // В 1.21.4 сначала нужно отрисовать фон, чтобы не было артефактов
             this.renderBackground(ctx, mouseX, mouseY, delta);
 
             winW = Math.min(this.width - 24, 340);
@@ -783,4 +770,4 @@ public class CosmoClient implements ClientModInitializer {
             return false;
         }
     }
-    }
+                        }
