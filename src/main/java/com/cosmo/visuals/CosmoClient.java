@@ -15,20 +15,21 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer; // Добавлено
-import net.minecraft.client.render.BuiltBuffer;     // Добавлено
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderPhase;
+import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
@@ -196,12 +197,12 @@ public class CosmoClient implements ClientModInitializer {
             Vec3d cam = context.camera().getPos();
             long now = System.currentTimeMillis();
 
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(true);
+            // Активируем шейдер для 3D-рисования
+            RenderSystem.setShader(net.minecraft.client.render.GameRenderer::getPositionColorProgram); 
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableCull();
-            // RenderSystem.setShader(GameRenderer::getPositionColorProgram); // УДАЛЕНО: метода нет в 1.21.4
+            RenderSystem.enableDepthTest();
 
             if (config.targetEsp && lastTarget != null && lastTarget.isAlive() && now - lastTargetTime < 2500L) {
                 if (client.player.squaredDistanceTo(lastTarget) < 64.0) {
@@ -230,8 +231,6 @@ public class CosmoClient implements ClientModInitializer {
 
             RenderSystem.enableCull();
             RenderSystem.disableBlend();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
         });
     }
 
@@ -357,7 +356,6 @@ public class CosmoClient implements ClientModInitializer {
             buf.vertex(mat, cos * innerR, 0.0f, sin * innerR).color(r, g, b, a);
             buf.vertex(mat, cos * outerR, 0.0f, sin * outerR).color(r, g, b, a);
         }
-        // tess.draw(); // УДАЛЕНО
         BuiltBuffer built = buf.end();
         BufferRenderer.drawWithGlobalProgram(built);
     }
@@ -543,7 +541,6 @@ public class CosmoClient implements ClientModInitializer {
         buf.vertex(mat, x2, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
         buf.vertex(mat, x1, y1, z2).color(r * 0.7f, g * 0.7f, b * 0.7f, a);
 
-        // tess.draw(); // УДАЛЕНО
         BuiltBuffer built = buf.end();
         BufferRenderer.drawWithGlobalProgram(built);
     }
@@ -654,6 +651,9 @@ public class CosmoClient implements ClientModInitializer {
 
         @Override
         public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+            // В 1.21.4 сначала нужно отрисовать фон, чтобы не было артефактов
+            this.renderBackground(ctx, mouseX, mouseY, delta);
+
             winW = Math.min(this.width - 24, 340);
             winH = Math.min(this.height - 24, 214);
             winX = (this.width - winW) / 2;
@@ -784,4 +784,4 @@ public class CosmoClient implements ClientModInitializer {
             return false;
         }
     }
-                }
+    }
